@@ -6,7 +6,7 @@ VERIFIED VERCEL STATUS
 - The production domains `midnightsocial.bond` and `social.midnightanime.bond` are attached to this project and verified. `www.midnightsocial.bond` is also attached and verified.
 - The latest production deployment before this task was commit `b8b7a9ec08ef0c88ecc23313f989c77269835923`, with state ERROR. The Vite build completed, but deployment failed at patchBuild with `exceeded_serverless_functions_per_deployment`: the Hobby plan permits at most 12 Serverless Functions per deployment.
 - Vercel inspector source: https://vercel.com/ffsolo844-4695s-projects/midnight-anime-social-7u58/9Fm1j2nqMVu8ZWvYnAuQHWvw7oGV
-- At that source revision the repository had 16 API route files. The distribution routes are being consolidated behind a catch-all dispatcher to bring the deployment below the limit while preserving existing public API paths.
+- At that source revision the repository had 16 API route files. The new commit consolidates the eight distribution endpoints behind one catch-all dispatcher while preserving their public API paths; the code now has 9 deployable API route files, below the 12-function Hobby limit.
 
 OAUTH SETUP
 - Registered callback URI: `https://midnightsocial.bond/oauth/midnight-anime/callback`
@@ -14,4 +14,7 @@ OAUTH SETUP
 - The Firebase Admin service-account JSON, OAuth client ID, OAuth client secret, and exact redirect URI have been stored in Vercel Production only. The Firebase Admin key and client secret are marked sensitive. No credential values are recorded in this file or source control.
 - OAuth route readiness requires all three credentials/config variables and the existing Firebase Admin account match. The bridge does not create a Firebase account for a provider UID that is not already present.
 
-Re-check the newest Vercel deployment after push; the previous ERROR deployment predates the function consolidation and the OAuth code.
+VERIFIED POST-PUSH STATE
+- Commit `41503fe0ea06f40775bb5882792fb571de5d4812` (`Fix OAuth sign-in and consolidate API functions`) is deployed to Production with state READY. Deployment ID: `dpl_BdCVS4tKp3mn46iQ23JN7MHC3wPE`. Inspector: https://vercel.com/ffsolo844-4695s-projects/midnight-anime-social-7u58/BdCVS4tKp3mn46iQ23JN7MHC3wPE. Deployment URL: https://midnight-anime-social-7u58-jf3wak4nu-ffsolo844-4695s-projects.vercel.app.
+- Live checks on `https://midnightsocial.bond`: `/oauth/midnight-anime/callback` returned HTTP 200 and served the app shell. `/api/midnight-oauth` returned HTTP 200 JSON with the expected metadata keys and exact registered callback URI; no secret field was exposed.
+- Vercel build completed successfully; there was no serverless-function-limit failure. The only Vite build warning is that the `AnimeReelPlayer` JavaScript chunk is 614.90 kB minified (above the 500 kB advisory threshold). This is non-blocking and may be addressed separately with additional code splitting.
