@@ -1,6 +1,6 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { authenticateAdmin, getFirebaseAdmin, getDistributionS3, respond, cleanId } from '../_distribution.js'
+import { authenticateAdmin, getFirebaseAdmin, getDistributionS3, respond, cleanId } from '../../api/_distribution.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return respond(res, 405, { error: 'Method not allowed.' })

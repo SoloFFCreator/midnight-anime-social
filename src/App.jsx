@@ -11,6 +11,7 @@ const ProfilePage = lazy(() => import('./pages.jsx').then((module) => ({ default
 const SavedPage = lazy(() => import('./pages.jsx').then((module) => ({ default: module.SavedPage })))
 const ReelsPage = lazy(() => import('./reels.jsx').then((module) => ({ default: module.ReelsPage })))
 const AuthScreen = lazy(() => import('./AuthScreen.jsx'))
+const MidnightOAuthCallback = lazy(() => import('./MidnightOAuthCallback.jsx'))
 const ProfileEditor = lazy(() => import('./ProfileEditor.jsx'))
 const AnimePage = lazy(() => import('./AnimePage.jsx'))
 const AnimeReelPlayer = lazy(() => import('./AnimeReelPlayer.jsx'))
@@ -70,6 +71,7 @@ function AppShell() {
   useEffect(() => { if (!user) return; return onValue(ref(db, 'reels'), s => setReels(Object.values(s.val() || {}).filter(x => x?.visibility !== 'private').sort((a,b) => b.createdAt-a.createdAt))) }, [user])
   const activeProfile = profile || { username: 'midnightfan', displayName: 'Anime fan', avatar: '' }
   if (loading) return <OpeningSplash />
+  if (location.pathname === '/oauth/midnight-anime/callback') return <MidnightOAuthCallback />
   if (!user) return <AuthScreen />
   const handleCreate = (kind = 'post') => setShowCreate(kind)
   const activeTab = location.pathname === '/profile' ? `/profile/@${encodeURIComponent(activeProfile.username || user.uid)}` : location.pathname

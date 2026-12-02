@@ -1,6 +1,6 @@
 import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, GetObjectCommand, HeadObjectCommand, ListPartsCommand, UploadPartCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { authenticatePartner, getDistributionS3, getFirebaseAdmin, respond, readJsonBody, cleanId, historyEvent, nowIso } from '../_distribution.js'
+import { authenticatePartner, getDistributionS3, getFirebaseAdmin, respond, readJsonBody, cleanId, historyEvent, nowIso } from '../../api/_distribution.js'
 
 const PART_SIZE = 16 * 1024 * 1024
 const URL_TTL_SECONDS = 900

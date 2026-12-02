@@ -1,0 +1,41 @@
+Midnight Anime OAuth review
+Reviewed: 2026-12-02
+
+SOURCE REPOSITORY
+- Repository: https://github.com/SoloFFCreator/midnight-anime
+- Reviewed commit: 0c63fd4ad369d268dbbb94f54be254a4ba4067e1
+- OAuth guide: https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/src/pages/OAuthPage.jsx
+- OAuth client registration UI: https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/src/pages/OAuthAppsPage.jsx
+- Authorization/consent UI: https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/src/pages/OAuthAuthorizePage.jsx
+- OAuth server/client helpers: https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/lib/oauth.js
+- Endpoint router: https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/api/oauth.js
+- Handler directory: https://github.com/SoloFFCreator/midnight-anime/tree/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/lib/oauth-endpoints
+
+FACTS OBSERVED IN THE REPOSITORY (not assumptions)
+- The latest checked-in code implements an OAuth authorization-code flow.
+- The flow requires PKCE with S256, an exact registered HTTPS redirect URI, and supports scopes openid, profile, and email.
+- The documented endpoints are /oauth/authorize, /api/oauth/token, /api/oauth/userinfo, /api/oauth/revoke, and /api/oauth/discovery on https://www.midnightanime.bond.
+- The OAuth app-registration UI asks for application name, website URL, one or more exact redirect URIs, and scopes; it displays the client secret once and supports secret rotation.
+- The upstream security guide says to keep client secrets server-side, validate state, use PKCE for public clients, exchange codes only over HTTPS, and never log codes/tokens/secrets.
+- The consent screen states that the user's password is not shared with the application.
+
+INITIAL OPEN ITEMS (RESOLVED BY THE SOURCE REVIEW BELOW)
+- Inspect the checked-in userinfo handler and token handler for exact claim/response formats and server-side secret requirements.
+- Determine whether OAuth identity will be used for social-app sign-in or account linking; do not infer this from the protocol alone.
+- A client ID, client secret (if confidential-client exchange is required), exact production callback registration, and deployment environment configuration may be needed. Do not place secrets in browser bundles or this repository.
+
+INTEGRATION HYPOTHESIS (not confirmed)
+- Because both apps have historically used the same Firebase project, the OAuth subject may map to the same Firebase UID; this must be confirmed from the current userinfo claim and Firebase configuration before issuing any Firebase custom token.
+- The upstream `sub` claim is confirmed as the source Firebase UID. The social OAuth bridge validates that UID against Firebase Auth and issues a custom token only for an existing user. The user has authorized and configured the required Firebase Admin and OAuth credentials in Vercel Production; values are intentionally excluded from this repository.
+
+
+VERIFIED HANDLER CONTRACT (inspected at the reviewed commit)
+- Userinfo is GET or POST with `Authorization: Bearer <access_token>`. The response always includes `sub` equal to the source Firebase UID. With the `email` scope it adds `email` and boolean `email_verified`; with `profile` it adds `name` and `picture`. It returns no ID token.
+- The token endpoint accepts POST JSON (or form data supported by the route) for `grant_type=authorization_code`, `client_id`, `client_secret`, `code`, exact `redirect_uri`, and `code_verifier`; client credentials can also use HTTP Basic. Success returns `token_type`, `access_token`, `refresh_token`, `expires_in`, and `scope`.
+- Discovery advertises `https://www.midnightanime.bond` as issuer, authorization-code plus refresh-token grants, PKCE S256, scopes openid/profile/email, and client_secret_post or client_secret_basic.
+- The social app's checked-in `src/firebase.js` uses the same Firebase project ID (`mid-night-anime`) and database URL as the upstream OAuth handler. The required service-account, client, and redirect configuration is now stored in Vercel Production; the bridge remains unavailable to users until the code is deployed successfully.
+
+Exact handler sources:
+- https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/lib/oauth-endpoints/userinfo.js
+- https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/lib/oauth-endpoints/token.js
+- https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/lib/oauth-endpoints/discovery.js

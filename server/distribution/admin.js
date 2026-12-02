@@ -1,4 +1,4 @@
-import { authenticateAdmin, getPartnerConfig, ALLOWED_PARTNERS, getFirebaseAdmin, respond, readJsonBody, cleanId, historyEvent, nowIso } from '../_distribution.js'
+import { authenticateAdmin, getPartnerConfig, ALLOWED_PARTNERS, getFirebaseAdmin, respond, readJsonBody, cleanId, historyEvent, nowIso } from '../../api/_distribution.js'
 
 function publicRecord(record) {
   const value = { ...record }

@@ -1,6 +1,6 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { getDistributionS3, getFirebaseAdmin, respond } from '../_distribution.js'
+import { getDistributionS3, getFirebaseAdmin, respond } from '../../api/_distribution.js'
 
 const PLAY_URL_TTL_SECONDS = 300
 

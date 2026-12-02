@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { authenticateUser, getFirebaseAdmin, respond, readJsonBody, cleanId, nowIso } from '../_distribution.js'
+import { authenticateUser, getFirebaseAdmin, respond, readJsonBody, cleanId, nowIso } from '../../api/_distribution.js'
 
 function canAccessTerritories(grants, country) {
   if (!Array.isArray(grants) || !grants.length) return false

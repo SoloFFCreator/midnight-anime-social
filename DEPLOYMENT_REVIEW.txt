@@ -1,0 +1,17 @@
+Vercel deployment review — 2026-12-02
+Project: midnight-anime-social-7u58 (project ID prj_MJeftFeTKsqF9RfPcdJ2T9Y1PkCw)
+Repository: https://github.com/SoloFFCreator/midnight-anime-social
+
+VERIFIED VERCEL STATUS
+- The production domains `midnightsocial.bond` and `social.midnightanime.bond` are attached to this project and verified. `www.midnightsocial.bond` is also attached and verified.
+- The latest production deployment before this task was commit `b8b7a9ec08ef0c88ecc23313f989c77269835923`, with state ERROR. The Vite build completed, but deployment failed at patchBuild with `exceeded_serverless_functions_per_deployment`: the Hobby plan permits at most 12 Serverless Functions per deployment.
+- Vercel inspector source: https://vercel.com/ffsolo844-4695s-projects/midnight-anime-social-7u58/9Fm1j2nqMVu8ZWvYnAuQHWvw7oGV
+- At that source revision the repository had 16 API route files. The distribution routes are being consolidated behind a catch-all dispatcher to bring the deployment below the limit while preserving existing public API paths.
+
+OAUTH SETUP
+- Registered callback URI: `https://midnightsocial.bond/oauth/midnight-anime/callback`
+- Registered scopes: `openid profile email`; PKCE method: S256.
+- The Firebase Admin service-account JSON, OAuth client ID, OAuth client secret, and exact redirect URI have been stored in Vercel Production only. The Firebase Admin key and client secret are marked sensitive. No credential values are recorded in this file or source control.
+- OAuth route readiness requires all three credentials/config variables and the existing Firebase Admin account match. The bridge does not create a Firebase account for a provider UID that is not already present.
+
+Re-check the newest Vercel deployment after push; the previous ERROR deployment predates the function consolidation and the OAuth code.

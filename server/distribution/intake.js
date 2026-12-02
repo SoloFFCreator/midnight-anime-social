@@ -1,5 +1,5 @@
 import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
-import { getFirebaseAdmin, getDistributionS3, authenticatePartner, parseErn, assetSpec, sha256, respond, readJsonBody, nowIso, historyEvent, MAX_MASTER_BYTES, MAX_ARTWORK_BYTES } from '../_distribution.js'
+import { getFirebaseAdmin, getDistributionS3, authenticatePartner, parseErn, assetSpec, sha256, respond, readJsonBody, nowIso, historyEvent, MAX_MASTER_BYTES, MAX_ARTWORK_BYTES } from '../../api/_distribution.js'
 
 const MAX_ASSETS = 1000
 const MAX_TOTAL_ASSET_BYTES = 50_000_000_000

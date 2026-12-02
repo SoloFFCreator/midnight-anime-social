@@ -5,7 +5,7 @@ import { db } from './firebase'
 import { Avatar, EmptyState, PageHeading, VerifiedBadge, createVideoThumbnail, createVideoThumbnailFromUrl, getPrivateMediaUrl, uploadPrivateMedia, uploadShareThumbnail } from './ui.jsx'
 import ReelCommentsSheet from './ReelCommentsSheet.jsx'
 import InstagramVideo from './InstagramVideo.jsx'
-import { ArrowLeft, Bookmark, Clapperboard, Heart, MessageCircle, Plus, Send, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, Bookmark, Clapperboard, Heart, MessageCircle, Plus, Send, Volume2, VolumeX, X } from 'lucide-react'
 
 export function ReelsPage({ user, profile, profiles, reels }) {
   const { reelId } = useParams()
@@ -46,6 +46,8 @@ function ReelCard({ reel, user, profile, profiles }) {
   const singleTapTimer = useRef(null)
   const burstTimer = useRef(null)
   const [likeBurst, setLikeBurst] = useState(false)
+  const [controlsVisible, setControlsVisible] = useState(true)
+  const controlsTimer = useRef(null)
   const author = profiles.find((item) => item.uid === reel.authorId) || {}
 
   useEffect(() => {
@@ -71,7 +73,22 @@ function ReelCard({ reel, user, profile, profiles }) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [reel.id, src])
-  useEffect(() => () => { window.clearTimeout(singleTapTimer.current); window.clearTimeout(burstTimer.current) }, [])
+  useEffect(() => {
+    if (!playing) {
+      window.clearTimeout(controlsTimer.current)
+      setControlsVisible(true)
+      return undefined
+    }
+    revealControls()
+    return () => window.clearTimeout(controlsTimer.current)
+  }, [playing])
+  useEffect(() => () => { window.clearTimeout(singleTapTimer.current); window.clearTimeout(burstTimer.current); window.clearTimeout(controlsTimer.current) }, [])
+
+  function revealControls() {
+    setControlsVisible(true)
+    window.clearTimeout(controlsTimer.current)
+    if (playing) controlsTimer.current = window.setTimeout(() => setControlsVisible(false), 2200)
+  }
 
   async function toggleLike() {
     const path = `reels/${reel.id}/likes/${user.uid}`
@@ -85,6 +102,7 @@ function ReelCard({ reel, user, profile, profiles }) {
   }
   function handleVideoTap(event) {
     if (event.target.closest('button, a, input, textarea, .reel-actions')) return
+    revealControls()
     const now = Date.now()
     if (now - lastTapAt.current < 280) {
       lastTapAt.current = 0
@@ -139,12 +157,12 @@ function ReelCard({ reel, user, profile, profiles }) {
 
   const video = document.getElementById(`video-${reel.id}`)
   return <article className="reel-card" id={`reel-${reel.id}`}>
-    <div className="reel-video-wrap" onClick={handleVideoTap}>
+    <div className="reel-video-wrap" onPointerDown={revealControls} onPointerMove={() => playing && revealControls()} onClick={handleVideoTap}>
       {src ? <video id={`video-${reel.id}`} src={src} autoPlay muted={muted} loop playsInline preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}/> : <div className="reel-media-loading"><Clapperboard/><span>{reel.mediaKey ? 'Loading private video…' : 'Reel video unavailable'}</span></div>}
       <div className="reel-scrim"/>
       {!playing && src && <span className="reel-play-cue">▶</span>}
       {likeBurst && <span className="reel-doubletap-heart" aria-hidden="true"><Heart fill="currentColor"/></span>}
-      <button className={`reel-sound ${muted ? 'is-muted' : 'is-live'}`} onClick={(e) => { e.stopPropagation(); const next = !muted; setMuted(next); if (video) { video.muted = next; video.volume = 1; if (!next && video.paused) video.play().then(() => setPlaying(true)).catch(() => setPlaying(false)) } }} aria-label={muted ? 'Turn Reel sound on' : 'Turn Reel sound off'}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}<span>{muted ? 'Tap for sound' : 'Sound on'}</span></button>
+      <button className={`reel-sound ${muted ? 'is-muted' : 'is-live'} ${controlsVisible ? '' : 'is-idle'}`} onClick={(e) => { e.stopPropagation(); revealControls(); const next = !muted; setMuted(next); if (video) { video.muted = next; video.volume = 1; if (!next && video.paused) video.play().then(() => setPlaying(true)).catch(() => setPlaying(false)) } }} aria-label={muted ? 'Turn Reel sound on' : 'Turn Reel sound off'}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}<span>{muted ? 'Tap for sound' : 'Sound on'}</span></button>
       <div className="reel-author"><Avatar src={author.avatar || reel.avatar} mediaKey={author.avatarKey || reel.avatarKey} name={author.displayName || reel.authorName} size="sm"/><div><b>{reel.username || author.username || 'animefan'} <VerifiedBadge uid={reel.authorId} profile={author}/></b><span>{reel.authorName || author.displayName || 'Midnight fan'}</span></div>{reel.authorId !== user.uid && <button className={`reel-follow ${following ? 'following' : ''}`} onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>}</div>
       <p className="reel-caption">{reel.caption || 'A moment from my anime world.'}</p>
       <span className="reel-audio-label">♫ Original audio · Midnight Anime</span>

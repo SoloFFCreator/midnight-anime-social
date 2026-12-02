@@ -1,0 +1,17 @@
+Dependency audit notes — 2026-12-02
+Repository: https://github.com/SoloFFCreator/midnight-anime-social
+Reviewed branch/HEAD at start: main / b8b7a9ec08ef0c88ecc23313f989c77269835923
+
+The initial `npm audit` on the locked dependency set reported 14 findings (1 low, 8 moderate, 3 high, 2 critical). A non-forced `npm audit fix` was applied and reduced the count to 11 (8 moderate, 3 high); it updated only semver-compatible dependencies and did not use `--force`.
+
+The current full audit reports 8 moderate production findings through the Firebase Admin Google client dependency chain (including `uuid` <11.1.1, `gaxios`, `google-gax`, `teeny-request`, `retry-request`, `@google-cloud/firestore`, and `@google-cloud/storage`). npm suggests moving `firebase-admin` to 14.5.1, a major-version change; it has not been applied without a compatibility review. The exact `uuid` advisory is https://github.com/advisories/GHSA-w5hq-g745-h8pq.
+
+The three remaining high findings are in the Wrangler/Miniflare development-tool chain (`ws` 8.0.0–8.22.2). Wrangler is used for the private R2 Worker deployment and was not removed. npm suggests `wrangler` 3.107.3, a major-version downgrade from the current v4 line; it has not been applied without compatibility review. The exact `ws` advisory is https://github.com/advisories/GHSA-37g9-w4hg-h9qr. `npm audit --omit=dev --audit-level=high` reports no high/critical production dependency findings, but still reports 8 moderate findings in the Firebase Admin chain.
+
+Original advisory URLs preserved from `npm audit` output:
+- uuid bounds-check issue: https://github.com/advisories/GHSA-w5hq-g745-h8pq
+- ws unbounded automatic pong response / memory-exhaustion issue: https://github.com/advisories/GHSA-37g9-w4hg-h9qr
+
+The local install/build environment is Node v22.23.4; `@firebase/app@0.16.5` declares Node >=24.12.0 and emitted an EBADENGINE warning, although the Vite production build succeeds on Node 22. The verified Vercel project is configured for Node 26.x, so this mismatch is limited to the local sandbox rather than the configured production runtime.
+
+This file records audit output only; it is not a security guarantee. Re-run `npm audit` against the current lockfile before release.

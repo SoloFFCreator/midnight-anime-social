@@ -233,3 +233,12 @@ body:has(.dist-admin) .right-rail,body:has(.music-catalog) .right-rail{display:n
 @media(max-width:900px){.dist-workspace{grid-template-columns:minmax(240px,.85fr) minmax(0,1.15fr)}.dist-meta-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.layout:has(.dist-admin),.layout:has(.music-catalog){max-width:100%!important;padding:10px 8px 90px}.dist-workspace{grid-template-columns:1fr}.dist-record-list{max-height:340px}.dist-partner-name{min-width:0}.dist-state{font-size:8px}.dist-review-title h2{font-size:17px}.music-release{gap:10px;padding:10px}.music-cover{width:78px;height:78px}.music-release-title h3{font-size:13px}.music-track{align-items:flex-start;flex-direction:column}.music-track audio{width:100%}.music-playlists{flex-wrap:wrap}.music-playlists select{flex:1;max-width:none}.music-playlists form{flex:1}}
 @media(max-width:440px){.dist-header,.music-head{gap:8px}.dist-refresh{padding:0 9px;font-size:9px}.dist-section-title{align-items:flex-start;flex-direction:column;gap:4px}.dist-filters{grid-template-columns:1fr}.dist-meta-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dist-review-title{flex-direction:column}.dist-history time{display:none}.dist-partner{gap:7px}.dist-state{max-width:140px;text-align:right}.music-release{align-items:flex-start;flex-direction:column}.music-cover{width:90px;height:90px}.music-release-main{width:100%}}
+
+/* Touch polish for the Instagram-style inbox people row and idle Reel sound control */
+.inbox-people-strip{scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.inbox-people-strip::-webkit-scrollbar{display:none}
+.inbox-person{scroll-snap-align:start}
+.reel-sound{transition:opacity .22s ease,transform .22s ease,visibility .22s ease}
+.reel-sound.is-idle{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-4px)}
+
+.auth-google+.auth-google{margin-top:9px}.auth-midnight-mark{display:grid;place-items:center;width:21px;height:21px;border:1px solid rgba(244,117,33,.4);border-radius:50%;background:linear-gradient(145deg,rgba(244,117,33,.24),rgba(170,105,255,.14));color:#ffad78;font:800 12px Sora,Inter,sans-serif}

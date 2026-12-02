@@ -106,3 +106,14 @@ After applying rules and enabling providers, test with real signed-in accounts: 
 The distribution receiving architecture, API contract, server-side configuration, and activation blockers are documented in [`docs/distribution-system.md`](./docs/distribution-system.md). The exact partner identities are **MONTYXLABEL.cyou** and **smusicdistrition.com**. No partner endpoint or secret is hard-coded. The `/distribution-admin` API requires Firebase Admin service credentials plus an explicit `DISTRIBUTION_ADMIN_UIDS` allowlist. The partner intake API remains disabled until real partner tokens are stored server-side. `database.rules.json` is not modified.
 
 The API accepts a DDEX ERN 4.3-family envelope for structural parsing and stores the original XML privately. This is not full XSD conformance: the official licensed ERN schema and a configured trusted validator are required before approval. The response is only a truthful receipt, not a partner delivery/publishing confirmation. S3 masters support resumable multipart transfer up to 10 GB per file. Optional AWS Transfer Family SFTP infrastructure is described in [`infra/distribution-sftp/`](./infra/distribution-sftp/); Vercel functions cannot receive inbound SFTP, and the template only stages files until a processing worker is connected and tested. Do not configure or advertise either integration as live without partner approval and successful end-to-end testing.
+
+
+## Midnight Anime OAuth sign-in
+
+Register this exact callback URI in the Midnight Anime OAuth app and request the `openid profile email` scopes:
+
+```text
+https://midnightsocial.bond/oauth/midnight-anime/callback
+```
+
+For production, configure `MIDNIGHT_ANIME_OAUTH_CLIENT_ID`, `MIDNIGHT_ANIME_OAUTH_CLIENT_SECRET` (sensitive), `MIDNIGHT_ANIME_OAUTH_REDIRECT_URI`, and `FIREBASE_SERVICE_ACCOUNT_JSON` in Vercel. The Firebase service account must belong to the existing `mid-night-anime` project. Keep the client secret and Firebase private key server-side; never place either in `VITE_*` variables or source control. The API exchanges the authorization code with PKCE, checks the provider's `sub` against an existing Firebase Auth user, then issues a Firebase custom token; it does not create accounts. The login option remains hidden when server configuration is incomplete.

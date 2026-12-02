@@ -19,8 +19,21 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, Mail, Lock, UserRound } from 'lucid
 
 const OFFICIAL_EMAIL = 'mallaprabesh141@gmail.com'
 const PENDING_HANDLE_KEY = 'midnight-anime-pending-signup-handle'
+const MIDNIGHT_OAUTH_FLOW_KEY = 'midnight-anime-oauth-flow'
 const normalizeHandle = (value) => value.trim().replace(/^@+/, '').toLowerCase().replace(/^[._]+|[._]+$/g, '')
 const validHandle = (value) => /^[a-z0-9](?:[a-z0-9._]{1,28}[a-z0-9])$/.test(value)
+
+function toBase64Url(bytes) {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+function randomOAuthValue() {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  return toBase64Url(bytes)
+}
 
 function friendlyError(error, method = 'email') {
   const code = error?.code || ''
@@ -50,12 +63,21 @@ export default function AuthScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [oauthConfig, setOAuthConfig] = useState(null)
 
   useEffect(() => {
     setMode(location.pathname === '/register' ? 'signup' : location.pathname === '/forgot-password' ? 'reset' : 'login')
   }, [location.pathname])
   useEffect(() => {
     getRedirectResult(auth).catch((e) => setError(friendlyError(e, 'google')))
+  }, [])
+  useEffect(() => {
+    let active = true
+    fetch('/api/midnight-oauth', { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((config) => { if (active && config?.clientId && config?.redirectUri && config?.authorizationEndpoint) setOAuthConfig(config) })
+      .catch(() => {})
+    return () => { active = false }
   }, [])
 
   function switchMode(next) {
@@ -77,6 +99,33 @@ export default function AuthScreen() {
       } else setError(friendlyError(e, 'google'))
     }
     setBusy(false)
+  }
+
+  async function handleMidnightAnime() {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch('/api/midnight-oauth', { cache: 'no-store' })
+      const config = await response.json().catch(() => null)
+      if (!response.ok || !config?.clientId) throw new Error(config?.error || 'Midnight Anime sign-in is not configured yet.')
+      const codeVerifier = randomOAuthValue()
+      const codeChallenge = toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier))))
+      const state = randomOAuthValue()
+      sessionStorage.setItem(MIDNIGHT_OAUTH_FLOW_KEY, JSON.stringify({ state, codeVerifier }))
+      const params = new URLSearchParams({
+        client_id: config.clientId,
+        redirect_uri: config.redirectUri,
+        response_type: 'code',
+        scope: 'openid profile email',
+        state,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+      })
+      window.location.assign(`${config.authorizationEndpoint}?${params.toString()}`)
+    } catch (e) {
+      setError(e?.message || 'Could not start Midnight Anime sign-in.')
+      setBusy(false)
+    }
   }
 
   async function submit(event) {
@@ -149,6 +198,7 @@ export default function AuthScreen() {
         <p className="auth-intro">{isLogin ? 'Sign in to share what you love and find your people.' : isSignup ? 'Create your account and find the fans who get it.' : 'Enter your account email and we’ll send a secure reset link.'}</p>
 
         {(isLogin || isSignup) && <button type="button" className="auth-google" onClick={handleGoogle} disabled={busy}><span className="auth-google-mark">G</span>{busy ? 'Connecting…' : 'Continue with Google'}</button>}
+        {(isLogin || isSignup) && oauthConfig && <button type="button" className="auth-google auth-midnight" onClick={handleMidnightAnime} disabled={busy}><span className="auth-midnight-mark">M</span>{busy ? 'Connecting…' : 'Continue with Midnight Anime'}</button>}
         {(isLogin || isSignup) && <div className="auth-divider"><span>or continue with email</span></div>}
 
         <form className="auth-form" onSubmit={submit}>

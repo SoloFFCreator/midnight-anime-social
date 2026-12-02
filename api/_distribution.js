@@ -37,7 +37,7 @@ export function readJsonBody(req, maxBytes = 2_500_000) {
 }
 
 export function getFirebaseAdmin() {
-  const databaseURL = process.env.FIREBASE_DATABASE_URL || process.env.VITE_FIREBASE_DATABASE_URL
+  const databaseURL = process.env.FIREBASE_DATABASE_URL || process.env.VITE_FIREBASE_DATABASE_URL || 'https://mid-night-anime-default-rtdb.asia-southeast1.firebasedatabase.app'
   const rawCredentials = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
   if (!databaseURL || !rawCredentials) throw new Error('Distribution server credentials are not configured.')
   if (!firebaseApp) {

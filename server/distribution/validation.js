@@ -1,4 +1,4 @@
-import { authenticateValidator, getFirebaseAdmin, respond, readJsonBody, cleanId, historyEvent, nowIso } from '../_distribution.js'
+import { authenticateValidator, getFirebaseAdmin, respond, readJsonBody, cleanId, historyEvent, nowIso } from '../../api/_distribution.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return respond(res, 405, { error: 'Method not allowed.' })

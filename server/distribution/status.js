@@ -1,4 +1,4 @@
-import { authenticatePartner, getFirebaseAdmin, respond, cleanId } from '../_distribution.js'
+import { authenticatePartner, getFirebaseAdmin, respond, cleanId } from '../../api/_distribution.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return respond(res, 405, { error: 'Method not allowed.' })
