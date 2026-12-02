@@ -24,16 +24,16 @@ INITIAL OPEN ITEMS (RESOLVED BY THE SOURCE REVIEW BELOW)
 - Determine whether OAuth identity will be used for social-app sign-in or account linking; do not infer this from the protocol alone.
 - A client ID, client secret (if confidential-client exchange is required), exact production callback registration, and deployment environment configuration may be needed. Do not place secrets in browser bundles or this repository.
 
-INTEGRATION HYPOTHESIS (not confirmed)
-- Because both apps have historically used the same Firebase project, the OAuth subject may map to the same Firebase UID; this must be confirmed from the current userinfo claim and Firebase configuration before issuing any Firebase custom token.
-- The upstream `sub` claim is confirmed as the source Firebase UID. The social OAuth bridge validates that UID against Firebase Auth and issues a custom token only for an existing user. The user has authorized and configured the required Firebase Admin and OAuth credentials in Vercel Production; values are intentionally excluded from this repository.
+INTEGRATION DECISION (confirmed)
+- Both apps use the same Firebase project, and upstream userinfo returns `sub` equal to the source Firebase UID. The social bridge validates that UID against Firebase Auth and issues a custom token only for an existing user; it does not create accounts.
+- The user has authorized and configured the required Firebase Admin and OAuth credentials in Vercel Production; values are intentionally excluded from this repository.
 
 
 VERIFIED HANDLER CONTRACT (inspected at the reviewed commit)
 - Userinfo is GET or POST with `Authorization: Bearer <access_token>`. The response always includes `sub` equal to the source Firebase UID. With the `email` scope it adds `email` and boolean `email_verified`; with `profile` it adds `name` and `picture`. It returns no ID token.
 - The token endpoint accepts POST JSON (or form data supported by the route) for `grant_type=authorization_code`, `client_id`, `client_secret`, `code`, exact `redirect_uri`, and `code_verifier`; client credentials can also use HTTP Basic. Success returns `token_type`, `access_token`, `refresh_token`, `expires_in`, and `scope`.
 - Discovery advertises `https://www.midnightanime.bond` as issuer, authorization-code plus refresh-token grants, PKCE S256, scopes openid/profile/email, and client_secret_post or client_secret_basic.
-- The social app's checked-in `src/firebase.js` uses the same Firebase project ID (`mid-night-anime`) and database URL as the upstream OAuth handler. The required service-account, client, and redirect configuration is now stored in Vercel Production; the bridge remains unavailable to users until the code is deployed successfully.
+- The social app's checked-in `src/firebase.js` uses the same Firebase project ID (`mid-night-anime`) and database URL as the upstream OAuth handler. The required service-account, client, and redirect configuration is stored in Vercel Production. The bridge is deployed on the production site: its metadata endpoint returns HTTP 200 with the registered callback, and the callback route serves the application shell.
 
 Exact handler sources:
 - https://github.com/SoloFFCreator/midnight-anime/blob/0c63fd4ad369d268dbbb94f54be254a4ba4067e1/lib/oauth-endpoints/userinfo.js
