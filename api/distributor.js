@@ -4,6 +4,7 @@ import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { awsCredentialsProvider } from '@vercel/oidc-aws-credentials-provider'
 import { getDistributionS3, getFirebaseAdmin, respond } from './_distribution.js'
+import { normalizeArtistHandle } from '../server/distribution/artist.js'
 
 const COOKIE = 'midnight_distributor_session'
 const SESSION_SECONDS = 8 * 60 * 60
@@ -106,7 +107,7 @@ export default async function handler(req, res) {
         if (item.sourceType === 'upload' && item.audioKey?.startsWith('distribution/catalog/manual/')) {
           url = await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: item.audioKey, ResponseContentType: item.contentType || 'audio/mpeg' }), { expiresIn: 300 })
         }
-        return { id: item.id, title: item.title, artist: item.artist, artworkUrl: item.artworkUrl || '', url, contentType: item.contentType || 'audio/mpeg', createdAt: item.createdAt }
+        return { id: item.id, title: item.title, artist: item.artist, artistUid: item.artistUid || '', artistHandle: item.artistHandle || '', artworkUrl: item.artworkUrl || '', url, contentType: item.contentType || 'audio/mpeg', createdAt: item.createdAt }
       }))
       return respond(res, 200, { tracks: output.filter((item) => item.url) })
     } catch (error) {
@@ -147,9 +148,19 @@ export default async function handler(req, res) {
       const title = cleanText(input.title, 120)
       const artist = cleanText(input.artist, 160)
       if (!title || !artist) return respond(res, 400, { error: 'Song title and artist are required.' })
+      const artistHandle = normalizeArtistHandle(input.artistHandle)
+      let artistUid = ''
+      if (artistHandle) {
+        const handleSnapshot = await db.ref(`handleIndex/${artistHandle}`).get()
+        artistUid = String(handleSnapshot.val() || '')
+        if (!artistUid) return respond(res, 400, { error: `No Midnight Social account currently uses @${artistHandle}. Check the handle and try again.` })
+        const profileSnapshot = await db.ref(`profiles/${artistUid}`).get()
+        const artistProfile = profileSnapshot.val()
+        if (!artistProfile || String(artistProfile.username || '').toLowerCase() !== artistHandle) return respond(res, 400, { error: `@${artistHandle} is no longer linked to an active profile. Refresh the handle and try again.` })
+      }
       const artworkUrl = input.artworkUrl ? safeAudioUrl(input.artworkUrl) : ''
       const item = {
-        id: crypto.randomUUID(), title, artist, artworkUrl,
+        id: crypto.randomUUID(), title, artist, artworkUrl, artistUid, artistHandle,
         createdAt: Date.now(), status: 'published', rightsConfirmed: true,
         audioFromUploadedVideo: input.audioFromUploadedVideo === true,
         sourceType: '', contentType: '', audioKey: '', streamUrl: '',

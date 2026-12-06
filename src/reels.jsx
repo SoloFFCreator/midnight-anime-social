@@ -43,7 +43,7 @@ function flattenMusicCatalog(result) {
     return {
       key: `${release.id}:${track.id}`, releaseId: release.id, trackId: track.id,
       resourceReference: track.resourceReference || '', title: String(release.title || 'Untitled release').slice(0, 120),
-      artists, artist: artists.join(', '), artworkUrl: release.artwork?.url || '',
+      artists, artist: artists.join(', '), artistUid: release.artistUid || '', artistHandle: release.artistHandle || '', artworkUrl: release.artwork?.url || '',
     }
   }))
 }
@@ -75,6 +75,7 @@ function MusicPickerSheet({ open, tracks, loading, notice, selectedKey, onSelect
       {onSelectOriginal && <button className={`reel-music-original ${!selectedKey ? 'selected' : ''}`} type="button" onClick={onSelectOriginal}><span className="reel-music-art"><Music2 size={19}/></span><span><b>{originalTitle}</b><small>{originalDetail}</small></span>{!selectedKey && <Check size={17}/>}</button>}
       {loading ? <div className="reel-music-empty"><Disc3 className="spin"/><span>Loading cleared music…</span></div> : visible.length ? <div className="reel-music-results">{visible.map((track) => <article className={`reel-music-result ${selectedKey === track.key ? 'selected' : ''}`} key={track.key}>
         <button className="reel-music-result-main" type="button" onClick={() => onSelect(track)}><span className="reel-music-art">{track.artworkUrl ? <img src={track.artworkUrl} alt=""/> : <Disc3 size={20}/>}</span><span className="reel-music-result-copy"><b>{track.title}</b><small>{track.artist || track.resourceReference || 'Licensed track'}</small></span>{selectedKey === track.key && <Check size={17}/>}</button>
+        {track.artistHandle && <Link to={`/profile/@${encodeURIComponent(track.artistHandle)}`} className="reel-music-artist-link">@{track.artistHandle}</Link>}
         <button className="reel-music-preview" type="button" disabled={previewLoading} onClick={() => preview(track)} aria-label={`${previewKey === track.key ? 'Pause' : 'Preview'} ${track.title}`}>{previewKey === track.key ? <Pause size={15}/> : <Play size={15}/>}</button>
       </article>)}</div> : <div className="reel-music-empty"><Disc3 size={25}/><b>{tracks.length ? 'No matching songs' : 'No cleared songs yet'}</b><span>{tracks.length ? 'Try a different search.' : 'Music appears here after a distributor clears it for use.'}</span>{notice && <small>{notice}</small>}</div>}
       {notice && tracks.length > 0 && <p className="reel-music-sheet-notice">{notice}</p>}
@@ -91,7 +92,7 @@ export function ReelsPage({ user, profile, profiles, reels }) {
   const [musicTracks, setMusicTracks] = useState([])
   const [musicLoading, setMusicLoading] = useState(true)
   const [musicNotice, setMusicNotice] = useState('')
-  const [initialMusicKey, setInitialMusicKey] = useState('')
+  const [initialMusicKey, setInitialMusicKey] = useState(() => new URLSearchParams(window.location.search).get('sound') || '')
   useEffect(() => {
     for (const item of reels) {
       if (!item?.id || item.visibility !== 'public') continue
@@ -111,6 +112,7 @@ export function ReelsPage({ user, profile, profiles, reels }) {
     }).catch(() => { if (alive) setMusicNotice('Cleared music is unavailable right now. Original video audio is still available.') }).finally(() => { if (alive) setMusicLoading(false) })
     return () => { alive = false }
   }, [])
+  useEffect(() => { if (initialMusicKey && musicTracks.some((track) => track.key === initialMusicKey)) setShowUpload(true) }, [initialMusicKey, musicTracks])
   function useAudio(track) { setInitialMusicKey(track?.key || ''); setShowUpload(true) }
   return <section className="reels-page">
     <Link className="reels-back-button" to="/" aria-label="Back to Home"><ArrowLeft size={16}/><span>Back</span></Link>
@@ -273,7 +275,7 @@ function ReelCard({ reel, user, profile, profiles, musicTracks, catalogLoading, 
       <button className={`reel-sound ${muted ? 'is-muted' : 'is-live'} ${controlsVisible ? '' : 'is-idle'}`} disabled={musicLoading || (!musicUrl && isImage)} onClick={(e) => { e.stopPropagation(); revealControls(); const next = !muted; setMuted(next); if (video) { video.muted = musicUrl ? true : next; video.volume = 1; if (!next && video.paused) video.play().then(() => setPlaying(true)).catch(() => setPlaying(false)) } const audio = document.getElementById(`audio-${reel.id}`); if (audio) { audio.muted = next; if (next) audio.pause(); else audio.play().then(() => setPlaying(true)).catch(() => {}) } }} aria-label={musicLoading ? 'Loading music track' : muted ? 'Turn Reel sound on' : 'Turn Reel sound off'}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}<span>{musicLoading ? 'Loading music…' : musicUnavailable ? 'Track unavailable' : muted ? 'Tap for sound' : 'Sound on'}</span></button>
       <div className="reel-author"><Avatar src={author.avatar || reel.avatar} mediaKey={author.avatarKey || reel.avatarKey} name={author.displayName || reel.authorName} size="sm"/><div><b>{reel.username || author.username || 'animefan'} <VerifiedBadge uid={reel.authorId} profile={author}/></b><span>{reel.authorName || author.displayName || 'Midnight fan'}</span></div>{reel.authorId !== user.uid && <button className={`reel-follow ${following ? 'following' : ''}`} onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>}</div>
       <p className="reel-caption">{reel.caption || 'A moment from my anime world.'}</p>
-      <button className="reel-audio-label" type="button" onClick={(event) => { event.stopPropagation(); setShowMusic(true) }} aria-label="Browse music and choose a sound"><Music2 size={13}/><span>{reel.musicTrack ? `${reel.musicTrack.title || reel.musicTrack.resourceReference || 'Licensed track'}${reel.musicTrack.artist ? ` · ${reel.musicTrack.artist}` : ''}` : isImage ? 'Add music' : 'Original audio · Browse sounds'}</span><span className="reel-audio-open">Browse</span></button>
+      <div className="reel-audio-combo"><button className="reel-audio-label" type="button" onClick={(event) => { event.stopPropagation(); setShowMusic(true) }} aria-label="Browse music and choose a sound"><Music2 size={13}/><span>{reel.musicTrack ? `${reel.musicTrack.title || reel.musicTrack.resourceReference || 'Licensed track'}${reel.musicTrack.artist ? ` · ${reel.musicTrack.artist}` : ''}` : isImage ? 'Add music' : 'Original audio · Browse sounds'}</span><span className="reel-audio-open">Browse</span></button>{reel.musicTrack?.artistHandle && <Link to={`/profile/@${encodeURIComponent(reel.musicTrack.artistHandle)}`} className="reel-audio-handle" onClick={(event) => event.stopPropagation()}>@{reel.musicTrack.artistHandle}</Link>}</div>
       <div className="reel-actions" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
         <button className={liked ? 'is-liked' : ''} onClick={toggleLike} aria-label={liked ? 'Unlike Reel' : 'Like Reel'}><Heart fill={liked ? 'currentColor' : 'none'}/><span>{likeCount.toLocaleString()}</span></button>
         <button onClick={() => setShowComments((v) => !v)} aria-label="Show comments"><MessageCircle/><span>{comments.length.toLocaleString()}</span></button>
@@ -321,7 +323,7 @@ function ReelUploadModal({ user, profile, musicTracks, musicLoading, musicNotice
       const node = push(ref(db, 'reels'))
       const createdAt = Date.now()
       const captionText = caption.trim().slice(0, 1200)
-      const musicTrack = selectedMusicTrack ? { releaseId: selectedMusicTrack.releaseId, trackId: selectedMusicTrack.trackId, resourceReference: selectedMusicTrack.resourceReference, title: selectedMusicTrack.title, artist: selectedMusicTrack.artists.join(', ').slice(0, 800) } : null
+      const musicTrack = selectedMusicTrack ? { releaseId: selectedMusicTrack.releaseId, trackId: selectedMusicTrack.trackId, resourceReference: selectedMusicTrack.resourceReference, title: selectedMusicTrack.title, artist: selectedMusicTrack.artists.join(', ').slice(0, 800), artistUid: selectedMusicTrack.artistUid, artistHandle: selectedMusicTrack.artistHandle } : null
       await set(node, { id: node.key, authorId: user.uid, authorName: profile.displayName || user.displayName || 'Midnight fan', username: profile.username || 'animefan', avatar: profile.avatar || '', avatarKey: profile.avatarKey || '', mediaKey: key, mediaUrl: '', mediaType: isVideo ? 'video' : 'image', ...(thumbnailKey ? { thumbnailKey } : {}), ...(musicTrack ? { musicTrack } : {}), caption: captionText, createdAt, visibility: 'public' })
       try { await set(ref(db, `publicContent/reels/${node.key}`), { id: node.key, authorId: user.uid, username: profile.username || 'animefan', authorName: String(profile.displayName || user.displayName || 'Midnight fan').slice(0, 80), caption: captionText, createdAt, contentType: 'reel' }) }
       catch (publicError) { console.warn('Public Reel metadata sync was deferred until publicContent rules are applied:', publicError.code || publicError.message) }

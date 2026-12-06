@@ -22,6 +22,7 @@ export default function DistributorPortal() {
   const [password, setPassword] = useState('')
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
+  const [artistHandle, setArtistHandle] = useState('')
   const [artworkUrl, setArtworkUrl] = useState('')
   const [sourceType, setSourceType] = useState('upload')
   const [streamUrl, setStreamUrl] = useState('')
@@ -64,6 +65,7 @@ export default function DistributorPortal() {
 
   function resetForm() {
     setTitle(''); setArtist(''); setArtworkUrl(''); setStreamUrl(''); setFile(null)
+    setArtistHandle('')
     setRightsConfirmed(false); setVideoAudio(false)
     const input = document.getElementById('distributor-audio-file')
     if (input) input.value = ''
@@ -74,7 +76,7 @@ export default function DistributorPortal() {
     try {
       let input
       if (sourceType === 'direct') {
-        input = { sourceType, streamUrl, contentType: 'audio/mpeg', title, artist, artworkUrl, rightsConfirmed }
+        input = { sourceType, streamUrl, contentType: 'audio/mpeg', title, artist, artistHandle, artworkUrl, rightsConfirmed }
       } else {
         if (!file) throw new Error('Choose an audio file or a video file containing audio you own or are licensed to use.')
         const signed = await api('upload-url', { method: 'POST', body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size, rightsConfirmed, audioFromUploadedVideo: videoAudio }) })
@@ -83,7 +85,7 @@ export default function DistributorPortal() {
         form.append('file', file)
         const uploadResponse = await fetch(signed.url, { method: 'POST', body: form })
         if (!uploadResponse.ok) throw new Error(`Private music upload failed (HTTP ${uploadResponse.status}).`)
-        input = { sourceType: 'upload', audioKey: signed.key, title, artist, artworkUrl, rightsConfirmed, audioFromUploadedVideo: videoAudio }
+        input = { sourceType: 'upload', audioKey: signed.key, title, artist, artistHandle, artworkUrl, rightsConfirmed, audioFromUploadedVideo: videoAudio }
       }
       await api('save', { method: 'POST', body: JSON.stringify(input) })
       resetForm(); setMessage('Added to Midnight Social music. It is now available in the music catalogue and Reel picker.')
@@ -113,7 +115,7 @@ export default function DistributorPortal() {
       {error && <div className="distributor-alert error">{error}</div>}{message && <div className="distributor-alert success"><Check size={16}/>{message}</div>}
       <section className="distributor-panel"><div className="distributor-panel-head"><div><h2><Plus size={19}/> Add music</h2><p>Only submit recordings and artwork you have the rights to use.</p></div></div>
         <form className="distributor-form" onSubmit={submit}>
-          <div className="distributor-fields"><label>Song title<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder="Track title"/></label><label>Artist<input value={artist} onChange={(e) => setArtist(e.target.value)} maxLength={160} required placeholder="Artist name"/></label><label className="wide">Cover image URL <span>(optional, HTTPS)</span><input type="url" value={artworkUrl} onChange={(e) => setArtworkUrl(e.target.value)} placeholder="https://…"/></label></div>
+          <div className="distributor-fields"><label>Song title<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder="Track title"/></label><label>Artist<input value={artist} onChange={(e) => setArtist(e.target.value)} maxLength={160} required placeholder="Artist name"/></label><label>Artist account <span>(optional)</span><input value={artistHandle} onChange={(e) => setArtistHandle(e.target.value)} maxLength={31} placeholder="@handle" autoCapitalize="none"/><small>Enter an existing Midnight Social @handle to link this track to its artist profile.</small></label><label className="wide">Cover image URL <span>(optional, HTTPS)</span><input type="url" value={artworkUrl} onChange={(e) => setArtworkUrl(e.target.value)} placeholder="https://…"/></label></div>
           <div className="distributor-source-tabs"><button type="button" className={sourceType === 'upload' ? 'active' : ''} onClick={() => setSourceType('upload')}><UploadCloud size={15}/>Upload file</button><button type="button" className={sourceType === 'direct' ? 'active' : ''} onClick={() => setSourceType('direct')}><Music2 size={15}/>Direct audio URL</button></div>
           {sourceType === 'upload' ? <div className="distributor-upload-box"><label htmlFor="distributor-audio-file"><UploadCloud size={22}/><b>{file?.name || 'Choose audio or a video containing your audio'}</b><span>MP3, M4A, WAV, FLAC, AAC, OGG, WebM or MP4 · up to 500 MB</span></label><input id="distributor-audio-file" type="file" accept="audio/*,video/mp4,video/webm,video/quicktime,video/x-m4v" onChange={(e) => { const selected = e.target.files?.[0] || null; setFile(selected); setVideoAudio(Boolean(selected?.type.startsWith('video/'))) }} hidden/>{filePreview && <audio className="distributor-preview" controls preload="metadata" src={filePreview}>Audio preview unavailable.</audio>}{videoAudio && <small className="distributor-video-note">This video file will be exposed as an audio-only source; no picture is shown in the music player.</small>}</div> : <label className="distributor-direct">HTTPS direct audio stream<input type="url" value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} required placeholder="https://your-domain.example/audio/song.mp3"/><small>Links to YouTube, TikTok, Spotify and downloader services are not accepted.</small></label>}
           <label className="distributor-rights"><input type="checkbox" checked={rightsConfirmed} onChange={(e) => setRightsConfirmed(e.target.checked)}/><span>I own or have written permission for the recording and composition, and I am authorized to make this audio available for playback in Midnight Social, including as Reel audio.</span></label>

@@ -74,6 +74,7 @@ export default async function handler(req, res) {
       if (!url) return null
       return {
         id: item.id, title: item.title, artists: [item.artist], releaseType: 'single',
+        artistUid: item.artistUid || '', artistHandle: item.artistHandle || '',
         releaseDate: new Date(Number(item.createdAt) || Date.now()).toISOString().slice(0, 10),
         genres: [], label: 'Midnight Social distributor',
         artwork: item.artworkUrl ? { url: item.artworkUrl } : null,
