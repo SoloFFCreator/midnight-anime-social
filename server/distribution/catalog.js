@@ -37,6 +37,15 @@ export default async function handler(req, res) {
       .sort((a, b) => Number(b.releaseAt) - Number(a.releaseAt))
       .slice(0, 50)
 
+    const userTracksSnapshot = await db.ref('musicLibrary').get()
+    const userTracks = Object.values(userTracksSnapshot.val() || {})
+      .filter((item) => item.status === 'published' && item.rightsConfirmed === true)
+      .filter((item) => !releaseId || item.id === releaseId)
+      .filter((item) => !trackId || item.id === trackId)
+      .filter((item) => !query || `${item.title || ''} ${item.artist || ''}`.toLowerCase().includes(query))
+      .sort((a, b) => Number(b.createdAt) - Number(a.createdAt))
+      .slice(0, 50)
+
     const { client, bucket } = getDistributionS3()
     const releases = await Promise.all(records.map(async (item) => {
       const assets = await Promise.all((item.assets || []).filter((asset) => asset.state === 'uploaded' && asset.s3Key && (!trackId || (asset.role === 'audio' && asset.id === trackId))).map(async (asset) => {
@@ -56,7 +65,23 @@ export default async function handler(req, res) {
         tracks: assets.filter((asset) => asset?.role === 'audio'),
       }
     }))
-    if (trackId && !releases.some((release) => release.tracks.some((track) => track.id === trackId))) return respond(res, 404, { error: 'Cleared catalog track is unavailable in your territory.' })
+    const addedTracks = await Promise.all(userTracks.map(async (item) => {
+      let url = item.streamUrl || ''
+      if (item.sourceType === 'upload' && item.audioKey) {
+        if (!item.audioKey.startsWith('distribution/catalog/manual/')) return null
+        url = await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: item.audioKey, ResponseContentType: item.contentType || 'audio/mpeg' }), { expiresIn: PLAY_URL_TTL_SECONDS })
+      }
+      if (!url) return null
+      return {
+        id: item.id, title: item.title, artists: [item.artist], releaseType: 'single',
+        releaseDate: new Date(Number(item.createdAt) || Date.now()).toISOString().slice(0, 10),
+        genres: [], label: 'Midnight Social distributor',
+        artwork: item.artworkUrl ? { url: item.artworkUrl } : null,
+        tracks: [{ id: item.id, role: 'audio', resourceReference: item.title, contentType: item.contentType || 'audio/mpeg', url, expiresIn: PLAY_URL_TTL_SECONDS }],
+      }
+    }))
+    releases.push(...addedTracks.filter(Boolean))
+    if (trackId && !releases.some((release) => release.tracks.some((track) => track.id === trackId))) return respond(res, 404, { error: 'Cleared catalog track is unavailable in this catalog.' })
     return respond(res, 200, { releases, country: country || null, geoLimitedReleasesRequireConfiguredTrustedProvider: process.env.DISTRIBUTION_GEO_PROVIDER !== 'vercel' })
   } catch (error) {
     const status = Number(error?.statusCode) || 503

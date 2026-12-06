@@ -17,6 +17,7 @@ const AnimePage = lazy(() => import('./AnimePage.jsx'))
 const AnimeReelPlayer = lazy(() => import('./AnimeReelPlayer.jsx'))
 const DistributionAdmin = lazy(() => import('./DistributionAdmin.jsx'))
 const DistributionCatalog = lazy(() => import('./DistributionCatalog.jsx'))
+const DistributorPortal = lazy(() => import('./DistributorPortal.jsx'))
 import InstagramVideo from './InstagramVideo.jsx'
 import { Avatar, BrandMark, createVideoThumbnail, uploadPrivateMedia, uploadShareThumbnail } from './ui.jsx'
 import { Home, Compass, MessageCircle, Plus, Search, Bell, LogOut, Menu, X, UserRound, Sparkles, SunMoon, Play, Disc3 } from 'lucide-react'
@@ -70,6 +71,7 @@ function AppShell() {
   useEffect(() => { if (!user) return; return onValue(ref(db, 'posts'), s => setPosts(Object.values(s.val() || {}).filter(x => x?.visibility !== 'private').sort((a,b) => b.createdAt-a.createdAt))) }, [user])
   useEffect(() => { if (!user) return; return onValue(ref(db, 'reels'), s => setReels(Object.values(s.val() || {}).filter(x => x?.visibility !== 'private').sort((a,b) => b.createdAt-a.createdAt))) }, [user])
   const activeProfile = profile || { username: 'midnightfan', displayName: 'Anime fan', avatar: '' }
+  if (location.pathname === '/distributor' || location.pathname.startsWith('/distributor/')) return <DistributorPortal />
   if (loading) return <OpeningSplash />
   if (location.pathname === '/oauth/midnight-anime/callback') return <MidnightOAuthCallback />
   if (!user) return <AuthScreen />

@@ -101,6 +101,10 @@ git diff --check
 After applying rules and enabling providers, test with real signed-in accounts: publish a photo/video post and Story, create and play a Reel, edit a handle, follow/unfollow, comment/save, open a DM and test provider playback. Add abuse reporting, moderation, server-side quotas/rate limits, account deletion and operational alerts before opening public sign-ups broadly.
 
 
+## Distributor music portal
+
+The standalone `/distributor` page uses server-only Vercel secrets `DISTRIBUTOR_LOGIN_USERNAME`, `DISTRIBUTOR_LOGIN_PASSWORD`, and `DISTRIBUTOR_SESSION_SECRET`. It allows authorized distributors to upload audio or provide a direct HTTPS audio URL, with a rights attestation required before publishing tracks into the music catalogue and Reel picker. It does not rip or extract audio from YouTube, TikTok, Spotify, or similar third-party links. Review and apply the private S3 prefix permissions in [`docs/distribution-system.md`](./docs/distribution-system.md) before relying on production uploads.
+
 ## Music distribution receiving (operator setup; not connected by default)
 
 The distribution receiving architecture, API contract, server-side configuration, and activation blockers are documented in [`docs/distribution-system.md`](./docs/distribution-system.md). The exact partner identities are **MONTYXLABEL.cyou** and **smusicdistrition.com**. No partner endpoint or secret is hard-coded. The `/distribution-admin` API requires Firebase Admin service credentials plus an explicit `DISTRIBUTION_ADMIN_UIDS` allowlist. The partner intake API remains disabled until real partner tokens are stored server-side. `database.rules.json` is not modified.
