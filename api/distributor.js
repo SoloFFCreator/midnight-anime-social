@@ -186,6 +186,30 @@ export default async function handler(req, res) {
       await db.ref(`musicLibrary/${id}`).update({ status: 'removed', removedAt: Date.now() })
       return respond(res, 200, { removed: true })
     }
+    if (action === 'update' && req.method === 'POST') {
+      const input = bodyOf(req)
+      const id = String(input.id || '')
+      if (!/^[a-f0-9-]{36}$/i.test(id)) return respond(res, 400, { error: 'Invalid music item.' })
+      const title = cleanText(input.title, 120)
+      const artist = cleanText(input.artist, 160)
+      if (!title || !artist) return respond(res, 400, { error: 'Song title and artist are required.' })
+      const artistHandle = normalizeArtistHandle(input.artistHandle)
+      let artistUid = ''
+      if (artistHandle) {
+        const handleSnapshot = await db.ref(`handleIndex/${artistHandle}`).get()
+        artistUid = String(handleSnapshot.val() || '')
+        if (!artistUid) return respond(res, 400, { error: `No Midnight Social account currently uses @${artistHandle}. Check the handle and try again.` })
+        const profileSnapshot = await db.ref(`profiles/${artistUid}`).get()
+        const artistProfile = profileSnapshot.val()
+        if (!artistProfile || String(artistProfile.username || '').toLowerCase() !== artistHandle) return respond(res, 400, { error: `@${artistHandle} is no longer linked to an active profile. Refresh the handle and try again.` })
+      }
+      const artworkUrl = input.artworkUrl ? safeAudioUrl(input.artworkUrl) : ''
+      const trackRef = db.ref(`musicLibrary/${id}`)
+      const snapshot = await trackRef.get()
+      if (!snapshot.exists() || snapshot.val()?.status !== 'published') return respond(res, 404, { error: 'Published track not found.' })
+      await trackRef.update({ title, artist, artworkUrl, artistUid, artistHandle, updatedAt: Date.now() })
+      return respond(res, 200, { updated: true })
+    }
     return respond(res, 404, { error: 'Distributor API route not found.' })
   } catch (error) {
     const status = Number(error?.statusCode) || 503

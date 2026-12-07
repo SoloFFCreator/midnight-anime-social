@@ -66,6 +66,9 @@
           "title": { ".validate": "newData.isString() && newData.val().length <= 120" },
           "artist": { ".validate": "newData.isString() && newData.val().length <= 800" },
           "resourceReference": { ".validate": "newData.isString() && newData.val().length <= 128" },
+          "artistUid": { ".validate": "newData.isString() && newData.val().length <= 128" },
+          "artistHandle": { ".validate": "newData.isString() && newData.val().matches(/^$|^[a-z0-9][a-z0-9._]{1,28}[a-z0-9]$/)" },
+          "artworkUrl": { ".validate": "newData.isString() && newData.val().length <= 2048" },
           "$other": { ".validate": "false" }
         },
         "likes": {
