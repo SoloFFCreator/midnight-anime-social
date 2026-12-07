@@ -85,7 +85,7 @@ export function VerifiedBadge({ uid, profile, size = 16 }) {
   if (!gold && !artist && !community) return null
   return <span className="verified-badges">
     {gold && <img className="verified-badge" width={size} height={size} src="/badges/verified-gold.png" alt="Official Midnight Anime account" title="Official Midnight Anime account" />}
-    {artist && <img className="verified-badge verified-artist-badge" width={size} height={size} src="/badges/verified-artist.png" alt="Verified artist" title="Verified artist" />}
+    {artist && <img className="verified-badge verified-artist-badge" width={size} height={size} src="/badges/verified-artist.png" alt="Official Artist Channel badge — five linked tracks" title="Official Artist Channel · five linked tracks" />}
     {community && <img className="verified-badge" width={size} height={size} src="/badges/verified-blue.png" alt="Verified fan account — 1,000+ followers" title="Verified community account" />}
   </span>
 }
