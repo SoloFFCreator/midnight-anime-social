@@ -5,6 +5,7 @@ import { auth, db } from './firebase'
 import { Avatar, EmptyState, PageHeading, VerifiedBadge, createVideoThumbnail, createVideoThumbnailFromUrl, getPrivateMediaUrl, uploadPrivateMedia, uploadShareThumbnail } from './ui.jsx'
 import ReelCommentsSheet from './ReelCommentsSheet.jsx'
 import InstagramVideo from './InstagramVideo.jsx'
+import { findCatalogAudioMatch } from './audioMatch.js'
 import { ArrowLeft, Bookmark, Check, Clapperboard, Disc3, Heart, MessageCircle, Music2, Pause, Play, Plus, Search, Send, ChevronRight, X } from 'lucide-react'
 
 const licensedAudioUrlCache = new Map()
@@ -41,9 +42,9 @@ function flattenMusicCatalog(result) {
   return (result.releases || []).flatMap((release) => (release.tracks || []).filter((track) => track.id).map((track) => {
     const artists = (release.artists || []).map((artist) => String(artist).slice(0, 80)).slice(0, 10)
     return {
-      key: `${release.id}:${track.id}`, releaseId: release.id, trackId: track.id,
+      key: `${release.id}:${track.id}`, releaseId: release.id, trackId: track.id, url: track.url || '',
       resourceReference: track.resourceReference || '', title: String(release.title || 'Untitled release').slice(0, 120),
-      artists, artist: artists.join(', '), artistUid: release.artistUid || '', artistHandle: release.artistHandle || '', artworkUrl: release.artwork?.url || '',
+      artists, artist: artists.join(', '), artistUid: release.artistUid || '', artistHandle: release.artistHandle || '', artworkUrl: release.artwork?.url || '', label: release.label || '', releaseDate: release.releaseDate || '',
     }
   }))
 }
@@ -368,6 +369,11 @@ function ReelUploadModal({ user, profile, musicTracks, musicLoading, musicNotice
   const [progress, setProgress] = useState('')
   const [selectedMusicKey, setSelectedMusicKey] = useState('')
   const [showMusicPicker, setShowMusicPicker] = useState(false)
+  const [audioMatchState, setAudioMatchState] = useState('')
+  const [audioMatchTitle, setAudioMatchTitle] = useState('')
+  const [audioMatchProgress, setAudioMatchProgress] = useState('')
+  const matchRun = useRef(0)
+  const manualAudioChoice = useRef(false)
   useEffect(() => {
     if (!file) { setPreview(''); return }
     const url = URL.createObjectURL(file)
@@ -375,7 +381,38 @@ function ReelUploadModal({ user, profile, musicTracks, musicLoading, musicNotice
     return () => URL.revokeObjectURL(url)
   }, [file])
   const selectedMusicTrack = musicTracks.find((track) => track.key === selectedMusicKey)
-  useEffect(() => { if (initialMusicKey && musicTracks.some((track) => track.key === initialMusicKey)) setSelectedMusicKey(initialMusicKey) }, [initialMusicKey, musicTracks])
+  useEffect(() => { if (initialMusicKey && musicTracks.some((track) => track.key === initialMusicKey)) { manualAudioChoice.current = true; setSelectedMusicKey(initialMusicKey) } }, [initialMusicKey, musicTracks])
+
+  async function inspectVideoAudio(nextFile) {
+    const run = ++matchRun.current
+    setAudioMatchState('checking')
+    setAudioMatchTitle('')
+    setAudioMatchProgress('')
+    try {
+      // Prefer the direct cleared library while preserving recently released catalog tracks as candidates.
+      const candidates = musicTracks.filter((track) => track.url).sort((a, b) => Number(b.label === 'Midnight Social distributor') - Number(a.label === 'Midnight Social distributor')).slice(0, 20)
+      const result = await findCatalogAudioMatch(nextFile, candidates, ({ current, total }) => { const progress = `Matching cleared track ${current} of ${total}…`; setAudioMatchProgress(progress); setProgress(progress) }, async () => {
+        const latest = flattenMusicCatalog(await distributionCatalogRequest())
+        return latest.filter((track) => track.url).sort((a, b) => Number(b.label === 'Midnight Social distributor') - Number(a.label === 'Midnight Social distributor')).slice(0, 20)
+      })
+      if (run !== matchRun.current || manualAudioChoice.current) return null
+      if (result) {
+        setSelectedMusicKey(result.track.key)
+        setAudioMatchTitle(result.track.title)
+        setAudioMatchState('matched')
+        return result
+      } else {
+        setSelectedMusicKey('')
+        setAudioMatchState('none')
+        return null
+      }
+    } catch (error) {
+      if (run !== matchRun.current || manualAudioChoice.current) return null
+      setAudioMatchState('unsupported')
+      setAudioMatchTitle(error?.message || '')
+      return { unavailable: true }
+    }
+  }
 
   async function upload(event) {
     event.preventDefault()
@@ -383,6 +420,16 @@ function ReelUploadModal({ user, profile, musicTracks, musicLoading, musicNotice
     setBusy(true); setError('')
     try {
       const isVideo = file.type.startsWith('video/')
+      let uploadMusicTrack = selectedMusicTrack
+      if (isVideo && !manualAudioChoice.current) {
+        setAudioMatchState('checking'); setAudioMatchProgress(''); setProgress('Checking the video for a cleared music match…')
+        const match = await inspectVideoAudio(file)
+        uploadMusicTrack = match?.track || null
+        if (uploadMusicTrack) { setAudioMatchTitle(uploadMusicTrack.title); setAudioMatchState('matched') }
+        else if (match?.unavailable) setAudioMatchState('unsupported')
+        else setAudioMatchState('none')
+      }
+      setProgress('Preparing your Reel…')
       const [key, poster] = await Promise.all([
         uploadPrivateMedia(file, user, setProgress),
         isVideo ? createVideoThumbnail(file).catch(() => null) : Promise.resolve(null),
@@ -393,7 +440,7 @@ function ReelUploadModal({ user, profile, musicTracks, musicLoading, musicNotice
       const node = push(ref(db, 'reels'))
       const createdAt = Date.now()
       const captionText = caption.trim().slice(0, 1200)
-      const musicTrack = selectedMusicTrack ? { releaseId: selectedMusicTrack.releaseId, trackId: selectedMusicTrack.trackId, resourceReference: selectedMusicTrack.resourceReference, title: selectedMusicTrack.title, artist: selectedMusicTrack.artists.join(', ').slice(0, 800), artistUid: selectedMusicTrack.artistUid, artistHandle: selectedMusicTrack.artistHandle, artworkUrl: selectedMusicTrack.artworkUrl } : null
+      const musicTrack = uploadMusicTrack ? { releaseId: uploadMusicTrack.releaseId, trackId: uploadMusicTrack.trackId, resourceReference: uploadMusicTrack.resourceReference, title: uploadMusicTrack.title, artist: uploadMusicTrack.artists.join(', ').slice(0, 800), artistUid: uploadMusicTrack.artistUid, artistHandle: uploadMusicTrack.artistHandle, artworkUrl: uploadMusicTrack.artworkUrl } : null
       await set(node, { id: node.key, authorId: user.uid, authorName: profile.displayName || user.displayName || 'Midnight fan', username: profile.username || 'animefan', avatar: profile.avatar || '', avatarKey: profile.avatarKey || '', mediaKey: key, mediaUrl: '', mediaType: isVideo ? 'video' : 'image', ...(thumbnailKey ? { thumbnailKey } : {}), ...(musicTrack ? { musicTrack } : {}), caption: captionText, createdAt, visibility: 'public' })
       try { await set(ref(db, `publicContent/reels/${node.key}`), { id: node.key, authorId: user.uid, username: profile.username || 'animefan', authorName: String(profile.displayName || user.displayName || 'Midnight fan').slice(0, 80), caption: captionText, createdAt, contentType: 'reel' }) }
       catch (publicError) { console.warn('Public Reel metadata sync was deferred until publicContent rules are applied:', publicError.code || publicError.message) }
@@ -404,11 +451,11 @@ function ReelUploadModal({ user, profile, musicTracks, musicLoading, musicNotice
 
   return <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}><form className="reel-upload-modal" onSubmit={upload}>
     <header className="reel-upload-head"><div><p className="eyebrow">SHARE A SHORT MOMENT</p><h2>Create a Reel</h2></div><button type="button" className="icon-button" onClick={onClose} disabled={busy}><X/></button></header>
-    <label className={`reel-upload-zone ${preview ? 'has-preview' : ''}`}>{preview ? <>{file?.type.startsWith('video/') ? <InstagramVideo src={preview} autoPlay loop className="reel-upload-instagram-video" title="Reel video preview"/> : <img className="reel-upload-image-preview" src={preview} alt="Reel image preview"/>}<span className="reel-preview-change">Tap to change media</span></> : <><Clapperboard size={28}/><b>Choose an image or video</b><span>Images and MP4, WebM or QuickTime · private AWS S3/R2</span></>}<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" onChange={(e) => { setFile(e.target.files?.[0] || null); setError('') }} hidden/></label>
+    <label className={`reel-upload-zone ${preview ? 'has-preview' : ''}`}>{preview ? <>{file?.type.startsWith('video/') ? <InstagramVideo src={preview} autoPlay loop className="reel-upload-instagram-video" title="Reel video preview"/> : <img className="reel-upload-image-preview" src={preview} alt="Reel image preview"/>}<span className="reel-preview-change">Tap to change media</span></> : <><Clapperboard size={28}/><b>Choose an image or video</b><span>Images and MP4, WebM or QuickTime</span></>}<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" onChange={(e) => { const chosen = e.target.files?.[0] || null; setFile(chosen); setError(''); manualAudioChoice.current = false; if (!chosen?.type.startsWith('video/')) { matchRun.current += 1; setAudioMatchState(''); setAudioMatchTitle(''); setAudioMatchProgress(''); setSelectedMusicKey('') } }} hidden/></label>
     {file && <p className="reel-file-size" title={file.name}>{file.name} · {file.size >= 1024 ** 3 ? `${(file.size / 1024 ** 3).toFixed(1)} GB` : `${(file.size / 1024 ** 2).toFixed(1)} MB`}</p>}
-    <button className="reel-music-box" type="button" onClick={() => setShowMusicPicker(true)}><span className="reel-music-box-icon">{selectedMusicTrack?.artworkUrl ? <img src={selectedMusicTrack.artworkUrl} alt=""/> : <Music2 size={18}/>}</span><span><small>ADD SOUND</small><b>{selectedMusicTrack ? `${selectedMusicTrack.title} · ${selectedMusicTrack.artist || 'Licensed track'}` : 'Choose music'}</b></span><Search size={16}/></button>
+    <button className="reel-music-box" type="button" disabled={busy} onClick={() => setShowMusicPicker(true)}><span className="reel-music-box-icon">{selectedMusicTrack?.artworkUrl ? <img src={selectedMusicTrack.artworkUrl} alt=""/> : <Music2 size={18}/>}</span><span><small>ADD SOUND</small><b>{selectedMusicTrack ? `${selectedMusicTrack.title} · ${selectedMusicTrack.artist || 'Licensed track'}` : 'Choose music'}</b>{audioMatchState && <em className={`reel-auto-match ${audioMatchState}`}>{audioMatchState === 'checking' ? (audioMatchProgress || 'Reading audio from your video…') : audioMatchState === 'matched' ? `Matched official library track: ${audioMatchTitle}` : audioMatchState === 'none' ? 'No confident match; keeping the video’s original audio.' : 'Could not check audio here; original audio is unchanged.'}</em>}</span><Search size={16}/></button>
     <div className="reel-caption-field"><label htmlFor="reel-caption">Caption your Reel</label><textarea id="reel-caption" className="caption-input" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Write a caption…" maxLength={1200}/></div>
     {error && <p className="auth-error" role="alert">{error}</p>}{progress && <p className="upload-progress">{progress}</p>}
-    <footer className="reel-upload-foot"><span className="muted tiny">Private AWS S3/R2 storage · licensed sounds only</span><button className="primary-button" disabled={busy || !file}>{busy ? 'Publishing…' : 'Share Reel'}</button></footer>
-  </form><MusicPickerSheet open={showMusicPicker} tracks={musicTracks} loading={musicLoading} notice={musicNotice} selectedKey={selectedMusicKey} onSelect={(track) => { setSelectedMusicKey(track.key); setShowMusicPicker(false) }} onSelectOriginal={file ? () => { setSelectedMusicKey(''); setShowMusicPicker(false) } : undefined} originalTitle={file?.type.startsWith('video/') ? 'Use original audio' : 'No added music'} originalDetail={file?.type.startsWith('video/') ? 'Keep the sound from your video' : 'Share this image without a soundtrack'} onClose={() => setShowMusicPicker(false)}/></div>
+    <footer className="reel-upload-foot"><span className="muted tiny">Private media · cleared sounds only</span><button className="primary-button" disabled={busy || !file || (file?.type.startsWith('video/') && musicLoading)}>{busy ? (audioMatchState === 'checking' ? 'Matching audio…' : 'Publishing…') : musicLoading && file?.type.startsWith('video/') ? 'Preparing music…' : 'Share Reel'}</button></footer>
+  </form><MusicPickerSheet open={showMusicPicker} tracks={musicTracks} loading={musicLoading} notice={musicNotice} selectedKey={selectedMusicKey} onSelect={(track) => { manualAudioChoice.current = true; setSelectedMusicKey(track.key); setAudioMatchState(''); setAudioMatchProgress(''); setShowMusicPicker(false) }} onSelectOriginal={file ? () => { manualAudioChoice.current = true; setSelectedMusicKey(''); setAudioMatchState(''); setAudioMatchProgress(''); setShowMusicPicker(false) } : undefined} originalTitle={file?.type.startsWith('video/') ? 'Use original audio' : 'No added music'} originalDetail={file?.type.startsWith('video/') ? 'Keep the sound from your video' : 'Share this image without a soundtrack'} onClose={() => setShowMusicPicker(false)}/></div>
 }

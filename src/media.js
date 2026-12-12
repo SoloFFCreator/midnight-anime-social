@@ -58,12 +58,11 @@ function sendUpload(url, method, body, headers, file, backend, setProgress) {
       const fraction = Math.min(event.loaded / event.total, 1)
       const speed = event.loaded / elapsed
       const remaining = speed > 0 ? (event.total - event.loaded) / speed : 0
-      const label = backend === 'aws' ? 'AWS S3' : 'Cloudflare R2'
-      setProgress(`Uploading to ${label} · ${Math.round(fraction * 100)}% · ${formatBytes(speed)}/s · about ${Math.ceil(remaining)}s left`)
+      setProgress(`Uploading · ${Math.round(fraction * 100)}% · ${formatBytes(speed)}/s · about ${Math.ceil(remaining)}s left`)
     }
     xhr.onload = () => xhr.status >= 200 && xhr.status < 300
       ? resolve()
-      : reject(new Error(`${backend === 'aws' ? 'AWS S3' : 'Cloudflare R2'} upload failed (HTTP ${xhr.status}).`))
+      : reject(new Error(`Upload failed (HTTP ${xhr.status}).`))
     xhr.onerror = () => reject(new Error('Upload connection failed. Check your network and try again.'))
     xhr.ontimeout = () => reject(new Error('Upload timed out. Check your connection and retry.'))
     xhr.onabort = () => reject(new Error('Upload was interrupted. Please retry.'))
@@ -82,10 +81,10 @@ async function signingRequest(url, token, payload, provider) {
       signal: controller.signal,
     })
     const signed = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(signed.error || `${provider} could not prepare the upload (HTTP ${response.status}).`)
+    if (!response.ok) throw new Error(`Secure upload could not be prepared (HTTP ${response.status}).`)
     return signed
   } catch (error) {
-    if (error?.name === 'AbortError') throw new Error(`${provider} took too long to prepare the upload.`)
+    if (error?.name === 'AbortError') throw new Error('Secure upload took too long to prepare.')
     throw error
   } finally { window.clearTimeout(timeout) }
 }
@@ -93,22 +92,22 @@ async function signingRequest(url, token, payload, provider) {
 async function uploadAws(file, token, setProgress) {
   const signed = await signingRequest('/api/aws-media', token, {
     filename: file.name, contentType: file.type, size: file.size,
-  }, 'AWS S3')
+  }, 'Secure upload')
   const body = new FormData()
   Object.entries(signed.fields || {}).forEach(([name, value]) => body.append(name, value))
   body.append('file', file)
-  setProgress('AWS S3 ready · starting upload…')
+  setProgress('Starting secure upload…')
   await sendUpload(signed.url, 'POST', body, {}, file, 'aws', setProgress)
   return signed.key
 }
 
 async function uploadR2(file, token, setProgress) {
   const worker = import.meta.env.VITE_R2_WORKER_URL?.replace(/\/+$/, '')
-  if (!worker) throw new Error('Cloudflare R2 fallback is not configured.')
+  if (!worker) throw new Error('Secure upload is unavailable.')
   const signed = await signingRequest(`${worker}/upload-url`, token, {
     filename: file.name, contentType: file.type, size: file.size,
-  }, 'Cloudflare R2')
-  setProgress('Cloudflare R2 ready · starting upload…')
+  }, 'Secure upload')
+  setProgress('Starting secure upload…')
   await sendUpload(signed.url, 'PUT', file, { 'Content-Type': file.type }, file, 'r2', setProgress)
   return signed.key
 }
@@ -120,17 +119,17 @@ export async function uploadPrivateMedia(file, user, setProgress = () => {}) {
   const failures = []
   for (const backend of getBackendOrder()) {
     const started = performance.now()
-    setProgress(backend === 'aws' ? 'Preparing private AWS S3 upload…' : 'Preparing private Cloudflare R2 upload…')
+    setProgress('Preparing secure upload…')
     try {
       const key = await attempts[backend]()
       recordSuccess(backend, performance.now() - started)
       return key
     } catch (error) {
       recordFailure(backend)
-      failures.push(`${backend === 'aws' ? 'AWS S3' : 'Cloudflare R2'}: ${error?.message || 'upload failed'}`)
+      failures.push('upload failed')
     }
   }
-  throw new Error(`Upload failed on both private storage providers. ${failures.join(' ')}`)
+  throw new Error('Secure upload failed. Please try again.')
 }
 
 export async function uploadShareThumbnail(file, user, setProgress = () => {}) {
