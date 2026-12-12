@@ -6,6 +6,7 @@ import { Avatar, EmptyState, PageHeading, VerifiedBadge, createVideoThumbnail, c
 import ReelCommentsSheet from './ReelCommentsSheet.jsx'
 import InstagramVideo from './InstagramVideo.jsx'
 import { findCatalogAudioMatch } from './audioMatch.js'
+import { sendChatMessage } from './chat.js'
 import { ArrowLeft, Bookmark, Check, Clapperboard, Disc3, Heart, MessageCircle, Music2, Pause, Play, Plus, Search, Send, ChevronRight, X } from 'lucide-react'
 
 const licensedAudioUrlCache = new Map()
@@ -183,6 +184,7 @@ function ReelCard({ reel, reels, user, profile, profiles, musicTracks, catalogLo
   const [comment, setComment] = useState('')
   const [showComments, setShowComments] = useState(false)
   const [showMusic, setShowMusic] = useState(false)
+  const [showFriendShare, setShowFriendShare] = useState(false)
   const muted = false
   const [playing, setPlaying] = useState(true)
   const [following, setFollowing] = useState(false)
@@ -350,12 +352,13 @@ function ReelCard({ reel, reels, user, profile, profiles, musicTracks, catalogLo
       <div className="reel-actions" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
         <button className={liked ? 'is-liked' : ''} onClick={toggleLike} aria-label={liked ? 'Unlike Reel' : 'Like Reel'}><Heart fill={liked ? 'currentColor' : 'none'}/><span>{likeCount.toLocaleString()}</span></button>
         <button onClick={() => setShowComments((v) => !v)} aria-label="Show comments"><MessageCircle/><span>{comments.length.toLocaleString()}</span></button>
-        <button onClick={share} aria-label="Share Reel"><Send/><span>Share</span></button>
+        <button onClick={() => setShowFriendShare(true)} aria-label="Share Reel with a friend"><Send/><span>Share</span></button>
         <button className={saved ? 'is-saved' : ''} onClick={toggleSave} aria-label={saved ? 'Unsave Reel' : 'Save Reel'}><Bookmark fill={saved ? 'currentColor' : 'none'}/><span>{saved ? 'Saved' : 'Save'}</span></button>
       </div>
     </div>
     <ReelCommentsSheet open={showComments} comments={comments} caption={reel.caption} profile={profile} username={profile?.username || 'you'} value={comment} onChange={setComment} onSubmit={postComment} onClose={() => setShowComments(false)} />
     {reel.musicTrack?.releaseId && reel.musicTrack?.trackId ? <ReelSoundDetail track={showMusic ? (musicTracks.find((track) => track.key === `${reel.musicTrack.releaseId}:${reel.musicTrack.trackId}`) || { ...reel.musicTrack, key: `${reel.musicTrack.releaseId}:${reel.musicTrack.trackId}`, artists: [reel.musicTrack.artist].filter(Boolean) }) : null} videos={reels.filter((item) => item.mediaType === 'video' && item.visibility !== 'private' && item.musicTrack?.releaseId === reel.musicTrack.releaseId && item.musicTrack?.trackId === reel.musicTrack.trackId)} user={user} onClose={() => setShowMusic(false)} onUseAudio={(track) => { setShowMusic(false); onUseAudio(track) }}/> : <MusicPickerSheet open={showMusic} tracks={musicTracks} loading={catalogLoading} notice={musicNotice} selectedKey="" mode="use" onSelect={(track) => { setShowMusic(false); onUseAudio(track) }} onClose={() => setShowMusic(false)} />}
+    <ReelFriendShareSheet open={showFriendShare} reel={reel} user={user} profile={profile} profiles={profiles} onClose={() => setShowFriendShare(false)} onShareExternally={share}/>
   </article>
 }
 
@@ -458,4 +461,43 @@ function ReelUploadModal({ user, profile, musicTracks, musicLoading, musicNotice
     {error && <p className="auth-error" role="alert">{error}</p>}{progress && <p className="upload-progress">{progress}</p>}
     <footer className="reel-upload-foot"><span className="muted tiny">Private media · cleared sounds only</span><button className="primary-button" disabled={busy || !file || (file?.type.startsWith('video/') && musicLoading)}>{busy ? (audioMatchState === 'checking' ? 'Matching audio…' : 'Publishing…') : musicLoading && file?.type.startsWith('video/') ? 'Preparing music…' : 'Share Reel'}</button></footer>
   </form><MusicPickerSheet open={showMusicPicker} tracks={musicTracks} loading={musicLoading} notice={musicNotice} selectedKey={selectedMusicKey} onSelect={(track) => { manualAudioChoice.current = true; setSelectedMusicKey(track.key); setAudioMatchState(''); setAudioMatchProgress(''); setShowMusicPicker(false) }} onSelectOriginal={file ? () => { manualAudioChoice.current = true; setSelectedMusicKey(''); setAudioMatchState(''); setAudioMatchProgress(''); setShowMusicPicker(false) } : undefined} originalTitle={file?.type.startsWith('video/') ? 'Use original audio' : 'No added music'} originalDetail={file?.type.startsWith('video/') ? 'Keep the sound from your video' : 'Share this image without a soundtrack'} onClose={() => setShowMusicPicker(false)}/></div>
+}
+
+
+function ReelFriendShareSheet({ open, reel, user, profile, profiles, onClose, onShareExternally }) {
+  const [query, setQuery] = useState('')
+  const [sendingUid, setSendingUid] = useState('')
+  const [notice, setNotice] = useState('')
+  useEffect(() => { if (!open) { setQuery(''); setSendingUid(''); setNotice('') } }, [open])
+  if (!open) return null
+  const people = (profiles || []).filter((person) => person?.uid && person.uid !== user.uid && `${person.displayName || ''} ${person.username || ''}`.toLowerCase().includes(query.trim().replace(/^@+/, '').toLowerCase()))
+  async function sendTo(person) {
+    setSendingUid(person.uid); setNotice('')
+    try {
+      await sendChatMessage({
+        user,
+        profile,
+        peer: person,
+        text: '',
+        attachment: {
+          type: 'reel',
+          reelId: reel.id,
+          title: String(reel.caption || 'A Reel was shared with you').replace(/\s+/g, ' ').slice(0, 120),
+          username: String(reel.username || profile?.username || 'fan').slice(0, 30),
+          url: `${window.location.origin}/reels/${encodeURIComponent(reel.id)}`,
+        },
+      })
+      setNotice(`Sent to ${person.displayName || 'your friend'}.`)
+    } catch (error) { setNotice(error?.message || 'Could not send this Reel.') }
+    finally { setSendingUid('') }
+  }
+  return <div className="reel-share-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <section className="reel-share-sheet" role="dialog" aria-modal="true" aria-label="Share Reel">
+      <header><div><p className="eyebrow">MIDNIGHT SOCIAL</p><h2>Share this Reel</h2><span>Send it to someone in your inbox.</span></div><button type="button" className="icon-button" onClick={onClose} aria-label="Close share sheet"><X size={18}/></button></header>
+      <button type="button" className="reel-share-external" onClick={onShareExternally}><Send size={16}/> Share outside Midnight Social</button>
+      <label className="reel-share-search"><Search size={16}/><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a friend by name or @handle"/></label>
+      {notice && <p className="reel-share-notice" role="status">{notice}</p>}
+      <div className="reel-share-people">{people.length ? people.map((person) => <button key={person.uid} type="button" className="reel-share-person" onClick={() => sendTo(person)} disabled={Boolean(sendingUid)}><Avatar src={person.avatar} mediaKey={person.avatarKey} name={person.displayName} size="sm"/><span><b>{person.displayName || 'Midnight fan'} <VerifiedBadge uid={person.uid} profile={person} size={13}/></b><small>@{person.username || 'fan'}</small></span><span className="reel-share-send">{sendingUid === person.uid ? 'Sending…' : 'Send'}</span></button>) : <p className="reel-share-empty">No people match that search yet.</p>}</div>
+    </section>
+  </div>
 }

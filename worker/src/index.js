@@ -3,7 +3,7 @@ const json = (data, status = 200, origin = '*') => new Response(JSON.stringify(d
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': origin, 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST,GET,OPTIONS', vary: 'Origin' },
 })
 const MAX_BYTES = 5 * 1024 * 1024 * 1024
-const ALLOWED_TYPES = /^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime|x-m4v))$/i
+const ALLOWED_TYPES = /^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime|x-m4v)|audio\/(webm|ogg|mp4|mpeg|wav|aac|m4a|mp3)(;codecs=opus)?)$/i
 const encoder = new TextEncoder()
 
 async function verifyToken(request, env) {
@@ -19,7 +19,7 @@ async function verifyToken(request, env) {
   return uid ? { uid, token } : null
 }
 
-async function canReadMedia({ uid, token, key, env }) {
+async function canReadMedia({ uid, token, key, env, chatId, messageId }) {
   if (key.startsWith(`${uid}/`)) return true
   const databaseUrl = env.FIREBASE_DATABASE_URL?.replace(/\/+$/, '')
   if (!databaseUrl) return false
@@ -36,7 +36,18 @@ async function canReadMedia({ uid, token, key, env }) {
       if (records.some((item) => item?.[field] === key && item.visibility !== 'private' && (!item.expiresAt || item.expiresAt > Date.now()))) return true
     } catch { /* Fail closed when the Firebase reference check is unavailable. */ }
   }
-  return false
+  if (!chatId || !messageId || !/^[A-Za-z0-9_-]{1,260}$/.test(chatId) || !/^[A-Za-z0-9_-]{1,128}$/.test(messageId)) return false
+  try {
+    const participantsResponse = await fetch(`${databaseUrl}/chats/${encodeURIComponent(chatId)}/participants.json?auth=${encodeURIComponent(token)}`)
+    if (!participantsResponse.ok) return false
+    const participants = await participantsResponse.json() || {}
+    const member = participants.a === uid || participants.b === uid || participants[uid] === true
+    if (!member) return false
+    const messageResponse = await fetch(`${databaseUrl}/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}.json?auth=${encodeURIComponent(token)}`)
+    if (!messageResponse.ok) return false
+    const message = await messageResponse.json()
+    return Boolean(message && message.senderId && (message.senderId === uid || message.senderId === participants.a || message.senderId === participants.b) && message.attachment?.mediaKey === key)
+  } catch { return false }
 }
 
 function awsEncode(value) {
@@ -106,7 +117,7 @@ export default {
         const body = await request.json()
         const contentType = String(body.contentType || '').toLowerCase()
         const size = Number(body.size)
-        if (!ALLOWED_TYPES.test(contentType)) return json({ error: 'Choose a supported image or video format.' }, 415, origin)
+        if (!ALLOWED_TYPES.test(contentType)) return json({ error: 'Choose a supported image, video or voice-message format.' }, 415, origin)
         if (!Number.isFinite(size) || size <= 0 || size > MAX_BYTES) return json({ error: 'File size must be between 1 byte and 5 GiB.' }, 413, origin)
         const ext = safeName(body.filename || 'media').split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'bin'
         const key = `${uid}/${crypto.randomUUID()}.${ext}`
@@ -114,7 +125,7 @@ export default {
       }
       const key = url.searchParams.get('key') || ''
       if (!key || key.length > 500 || key.includes('..')) return json({ error: 'Invalid media key' }, 400, origin)
-      if (!await canReadMedia({ uid, token, key, env })) return json({ error: 'You do not have access to this private media.' }, 403, origin)
+      if (!await canReadMedia({ uid, token, key, env, chatId: url.searchParams.get('chatId') || '', messageId: url.searchParams.get('messageId') || '' })) return json({ error: 'You do not have access to this private media.' }, 403, origin)
       return json({ url: await presign({ method: 'GET', key, env }), expiresIn: 900 }, 200, origin)
     } catch (error) {
       console.error('R2 signing failed', error?.message)

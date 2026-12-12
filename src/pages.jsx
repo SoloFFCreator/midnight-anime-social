@@ -30,7 +30,7 @@ export function ExplorePage({posts,profiles,user}) {
 function useMediaSource(item,user){const [src,setSrc]=useState(item.mediaUrl||'');useEffect(()=>{if(!item.mediaKey)return;let alive=true;getPrivateMediaUrl(item.mediaKey,user).then(url=>{if(alive&&url)setSrc(url)}).catch(()=>{});return()=>{alive=false}},[item.mediaKey,item.mediaUrl,user]);return src}
 function ExploreTile({post,index,user}){const src=useMediaSource(post,user);return <Link to={`/profile/@${encodeURIComponent(post.username || post.authorId)}`} className={`explore-tile tile-${index%5}`}>{post.mediaType==='video'?<video className="explore-video-preview" src={src||undefined} autoPlay muted loop playsInline preload="metadata" controls={false}/>:<img src={src} alt={post.caption} loading="lazy"/>}<div className="tile-overlay"><span><Heart size={16} fill="white"/> {post.likesCount||0}</span><span><MessageCircle size={16} fill="white"/> {post.commentsCount||0}</span></div><div className="tile-caption"><b>@{post.username}</b><span>{post.caption}</span></div></Link>}
 
-export function InboxPage({user,profile,profiles=[]}) {
+function LegacyInboxPage({user,profile,profiles=[]}) {
   const [selected,setSelected]=useState(null)
   const [chats,setChats]=useState([])
   const [msgs,setMsgs]=useState([])
@@ -160,3 +160,5 @@ export function SavedPage({ user }) {
     {records.length ? <><div className="saved-reels">{savedReels.map((item) => <Link key={item.id} to={`/reels/${encodeURIComponent(item.id)}`} className="saved-reel-card"><span className="saved-reel-icon"><Play size={19} fill="currentColor"/></span><div><b>{item.caption || 'Saved Reel'}</b><span>@{item.username || 'animefan'} · Reel</span></div><ArrowUpRight size={17}/></Link>)}{savedAnime.map((item) => <Link key={item.id} to={`/reels/anime/${item.mediaType || 'tv'}/${item.tmdbId}/${item.season || 1}/${item.episode || 1}`} className="saved-reel-card"><span className="saved-reel-icon"><Clapperboard size={19}/></span><div><b>{item.title || 'Saved anime episode'}</b><span>{item.mediaType === 'movie' ? 'Movie' : `Season ${item.season || 1} · Episode ${item.episode || 1}`} · Anime Reel</span></div><ArrowUpRight size={17}/></Link>)}</div><div className="saved-posts">{savedPosts.map((item) => <PostCard key={item.id} post={item} user={user} profiles={profiles}/>)}</div>{!savedPosts.length&&!savedReels.length&&!savedAnime.length&&<EmptyState icon={<Bookmark/>} title="Saved item unavailable" text="The original post or Reel may have been removed."/>}</> : <EmptyState icon={<Bookmark/>} title="Your collection starts here" text="Tap the bookmark on a post or Reel to save it here."/>}
   </section>
 }
+
+export { default as InboxPage } from './ChatInbox.jsx'

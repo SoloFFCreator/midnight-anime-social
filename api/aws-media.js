@@ -7,7 +7,7 @@ const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyClcy2YXqryJAkg_w
 const FIREBASE_DATABASE_URL = (process.env.FIREBASE_DATABASE_URL || 'https://mid-night-anime-default-rtdb.asia-southeast1.firebasedatabase.app').replace(/\/+$/, '')
 const MAX_BYTES = 5_000_000_000
 const READ_URL_TTL_SECONDS = 60 * 60
-const ALLOWED_TYPES = /^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime|x-m4v))$/i
+const ALLOWED_TYPES = /^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime|x-m4v)|audio\/(webm|ogg|mp4|mpeg|wav|aac|m4a|mp3)(;codecs=opus)?)$/i
 let s3Client
 
 function json(res, status, data) {
@@ -46,7 +46,7 @@ async function verifyUser(req) {
   return user?.localId ? { uid: user.localId, token } : null
 }
 
-async function canReadMedia(key, uid, token) {
+async function canReadMedia(key, uid, token, chatId = '', messageId = '') {
   if (key.startsWith(`aws/${uid}/`)) return true
   const collections = [
     ['posts', 'mediaKey', false],
@@ -71,7 +71,18 @@ async function canReadMedia(key, uid, token) {
       // Keep checking the other indexed collections. Failure is denied below.
     }
   }
-  return false
+  if (!chatId || !messageId || !/^[A-Za-z0-9_-]{1,260}$/.test(chatId) || !/^[A-Za-z0-9_-]{1,128}$/.test(messageId)) return false
+  try {
+    const participantsResponse = await fetch(`${FIREBASE_DATABASE_URL}/chats/${encodeURIComponent(chatId)}/participants.json?auth=${encodeURIComponent(token)}`)
+    if (!participantsResponse.ok) return false
+    const participants = await participantsResponse.json() || {}
+    const member = participants.a === uid || participants.b === uid || participants[uid] === true
+    if (!member) return false
+    const messageResponse = await fetch(`${FIREBASE_DATABASE_URL}/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}.json?auth=${encodeURIComponent(token)}`)
+    if (!messageResponse.ok) return false
+    const message = await messageResponse.json()
+    return Boolean(message && message.senderId && (message.senderId === uid || message.senderId === participants.a || message.senderId === participants.b) && message.attachment?.mediaKey === key)
+  } catch { return false }
 }
 
 function safeExtension(filename = 'media') {
@@ -99,7 +110,7 @@ export default async function handler(req, res) {
       const body = req.body || {}
       const contentType = String(body.contentType || '').toLowerCase()
       const size = Number(body.size)
-      if (!ALLOWED_TYPES.test(contentType)) return json(res, 415, { error: 'Choose a supported image or video format.' })
+      if (!ALLOWED_TYPES.test(contentType)) return json(res, 415, { error: 'Choose a supported image, video or voice-message format.' })
       if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_BYTES) return json(res, 413, { error: 'File size must be between 1 byte and 5 GB.' })
       const key = `aws/${session.uid}/${crypto.randomUUID()}.${safeExtension(body.filename)}`
       const signed = await createPresignedPost(client, {
@@ -116,7 +127,9 @@ export default async function handler(req, res) {
     if (!/^aws\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9._-]{1,128}$/.test(key) || key.includes('..')) {
       return json(res, 400, { error: 'Invalid media key.' })
     }
-    if (!await canReadMedia(key, session.uid, session.token)) return json(res, 403, { error: 'You do not have access to this private media.' })
+    const chatId = String(req.query?.chatId || '')
+    const messageId = String(req.query?.messageId || '')
+    if (!await canReadMedia(key, session.uid, session.token, chatId, messageId)) return json(res, 403, { error: 'You do not have access to this private media.' })
     const command = new GetObjectCommand({ Bucket: bucket, Key: key })
     const url = await getSignedUrl(client, command, { expiresIn: READ_URL_TTL_SECONDS })
     return json(res, 200, { url, expiresIn: READ_URL_TTL_SECONDS })

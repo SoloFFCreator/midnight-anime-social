@@ -9,13 +9,18 @@ export function BrandMark() {
   return <Link to="/" className="brand" aria-label="Midnight Anime Social home"><span className="brand-icon"><img src="/midnight-anime-logo.svg" alt="" /></span><span>Midnight<span className="brand-accent">Anime</span><small> SOCIAL</small></span></Link>
 }
 
-export async function getPrivateMediaUrl(key, user = auth.currentUser) {
+export async function getPrivateMediaUrl(key, user = auth.currentUser, chatContext = {}) {
   if (!key || !user) return ''
   const token = await user.getIdToken()
+  const params = new URLSearchParams({ key })
+  if (chatContext.chatId && chatContext.messageId) {
+    params.set('chatId', chatContext.chatId)
+    params.set('messageId', chatContext.messageId)
+  }
   const response = key.startsWith('aws/')
-    ? await fetch(`/api/aws-media?key=${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${token}` } })
+    ? await fetch(`/api/aws-media?${params}`, { headers: { Authorization: `Bearer ${token}` } })
     : import.meta.env.VITE_R2_WORKER_URL
-      ? await fetch(`${import.meta.env.VITE_R2_WORKER_URL}/media-url?key=${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${token}` } })
+      ? await fetch(`${import.meta.env.VITE_R2_WORKER_URL}/media-url?${params}`, { headers: { Authorization: `Bearer ${token}` } })
       : null
   if (!response) return ''
   if (!response.ok) return ''
